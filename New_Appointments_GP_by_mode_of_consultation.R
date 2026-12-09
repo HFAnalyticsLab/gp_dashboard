@@ -5,7 +5,7 @@ library(tidyverse)
 
 # Function to load and process regional data files
 load_regional_data <- function(directory, dataset_id) {
-  setwd(paste0("P:/opiemars/Documents/gp_dashboard/data/appointment_data/", directory))
+  setwd(paste0("~/GP dashboard/gp_dashboard-main/data/appointment_data/", directory))
   list.files(pattern = "*.csv") %>%
     map_df(~read_csv(., col_types = cols(.default = "c"))) %>%
     mutate(dataset = dataset_id)
@@ -19,11 +19,12 @@ regional_GP_data_apr_24 <- load_regional_data("regional_tabs_apr2024", 3)
 regional_GP_data_jul_24 <- load_regional_data("regional_tabs_jul2024", 4)
 regional_GP_data_oct_24 <- load_regional_data("regional_tabs_oct2024", 5)
 regional_GP_data_jan_25 <- load_regional_data("regional_tabs_jan2025", 6)
-regional_GP_data_apr_25 <- load_regional_data("regional_tabs_apr2025", 7) # add new data here and add +1 to the dataset ID
+regional_GP_data_apr_25 <- load_regional_data("regional_tabs_apr2025", 7) 
 regional_GP_data_may_25 <- load_regional_data("regional_tabs_may2025", 8)
 regional_GP_data_aug_25 <- load_regional_data("regional_tabs_aug2025", 9)
 regional_GP_data_dec_25 <- load_regional_data("regional_tabs_dec2025", 10)
 regional_GP_data_mar_26 <- load_regional_data("regional_tabs_mar2026", 11)
+regional_GP_data_oct_26 <- load_regional_data("regional_tabs_oct2026", 12) # add new data here and add +1 to the dataset ID
 
 # tidying two historic datasets
 regional_GP_data_jun19 <- regional_GP_data_jun19 %>%
@@ -54,7 +55,8 @@ complete_GP_appointment_df <- bind_rows(
   regional_GP_data_may_25,
   regional_GP_data_aug_25,
   regional_GP_data_dec_25,
-  regional_GP_data_mar_26 # add new data here
+  regional_GP_data_mar_26,
+  regional_GP_data_oct_26 # add new data here
 )
 
 # Remove duplicates from data overlaps between new datasets ###################
@@ -89,9 +91,9 @@ regional_GP_data_JAN18_JUL24_df <- complete_JAN2018_JUL24_no_dups %>% # change t
   arrange(date) 
 
 # Load and process PCN data
-setwd("P:/opiemars/Documents/gp_dashboard/data/pcn_data")
+setwd("~/GP dashboard/gp_dashboard-main/data/pcn_data")
 
-pcn_granular_dec2025 <- read_csv("pcn_granular_mar2026.csv") # load new pcn data here
+pcn_granular_dec2025 <- read_csv("pcn_granular_oct2026.csv") # load new pcn data here
 
 pcn_dec2025_df <- pcn_granular_dec2025 %>%
   select(APPOINTMENT_MONTH, HCP_TYPE, APPT_MODE, COUNT_OF_APPOINTMENTS) %>%
@@ -123,7 +125,7 @@ final_results <- left_join(regional_GP_data_JAN18_JUL24_df, pcn_dec2025_df, by =
 
 
 # Save outputs - remember to add the date range in 
-setwd("P:/opiemars/Documents/gp_dashboard/output")
+setwd("~/GP dashboard/gp_dashboard-main/output")
 write.csv(final_results, paste0('appointments_GP_by_mode_of_consultations_',format(today(),'%d%m%y'),'.csv'))
 
 final_results_flourish <- final_results %>%
