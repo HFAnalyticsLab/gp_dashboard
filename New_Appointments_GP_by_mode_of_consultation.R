@@ -1,11 +1,15 @@
 library(tidyverse)
 
 
-#directory <- "P:/opiemars/Documents/gp_dashboard/data"
+#directory <- "P:/opiemars/Documents/gp_dashboard"
+
+root_directory <- getwd()
 
 # Function to load and process regional data files
 load_regional_data <- function(directory, dataset_id) {
-  setwd(paste0("~/GP dashboard/gp_dashboard-main/data/appointment_data/", directory))
+  setwd(root_directory)
+  setwd(paste0("data/appointment_data/", directory))
+  #setwd(paste0("~/GP dashboard/gp_dashboard-main/data/appointment_data/", directory))
   list.files(pattern = "*.csv") %>%
     map_df(~read_csv(., col_types = cols(.default = "c"))) %>%
     mutate(dataset = dataset_id)
@@ -91,9 +95,10 @@ regional_GP_data_JAN18_JUL24_df <- complete_JAN2018_JUL24_no_dups %>% # change t
   arrange(date) 
 
 # Load and process PCN data
-setwd("~/GP dashboard/gp_dashboard-main/data/pcn_data")
+#setwd("~/GP dashboard/gp_dashboard-main/data/pcn_data")
+setwd(root_directory)
 
-pcn_granular_dec2025 <- read_csv("pcn_granular_oct2026.csv") # load new pcn data here
+pcn_granular_dec2025 <- read_csv("data/pcn_data/pcn_granular_oct2026.csv") # load new pcn data here
 
 pcn_dec2025_df <- pcn_granular_dec2025 %>%
   select(APPOINTMENT_MONTH, HCP_TYPE, APPT_MODE, COUNT_OF_APPOINTMENTS) %>%
@@ -124,14 +129,15 @@ final_results <- left_join(regional_GP_data_JAN18_JUL24_df, pcn_dec2025_df, by =
   )
 
 
-# Save outputs - remember to add the date range in 
-setwd("~/GP dashboard/gp_dashboard-main/output")
-write.csv(final_results, paste0('appointments_GP_by_mode_of_consultations_',format(today(),'%d%m%y'),'.csv'))
+# Save outputs - remember to add the date range in
+setwd(root_directory)
+setwd("output")
+write.csv(final_results, paste0('appointments_GP_by_mode_of_consultations_QA',format(today(),'%d%m%y'),'.csv'))
 
 final_results_flourish <- final_results %>%
   select(date, APPT_MODE, final_percentage) %>%
   pivot_wider(names_from = APPT_MODE, values_from = final_percentage) %>%
   view()
 
-write.csv(final_results_flourish, paste0('appointments_GP_by_mode_of_consultations_flourish_',format(today(),'%d%m%y'),'.csv'))
+write.csv(final_results_flourish, paste0('appointments_GP_by_mode_of_consultations_flourish_QA',format(today(),'%d%m%y'),'.csv'))
 
