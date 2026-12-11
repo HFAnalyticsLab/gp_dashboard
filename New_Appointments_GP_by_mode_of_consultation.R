@@ -107,9 +107,10 @@ pcn_dec2025_df <- pcn_granular_dec2025 %>%
   group_by(APPOINTMENT_MONTH, HCP_TYPE) %>%
   mutate(
     tot = sum(appts),
-    year = as.numeric(substr(APPOINTMENT_MONTH, 6, 9)),
-    month = match(str_to_sentence(substr(APPOINTMENT_MONTH, 3, 5)), month.abb),
-    date = make_date(year, month, 1),
+    date = as.Date(APPOINTMENT_MONTH, format = "%d-%b-%y"),
+    #year = as.numeric(substr(APPOINTMENT_MONTH, 6, 9)),
+    #month = match(str_to_sentence(substr(APPOINTMENT_MONTH, 3, 5)), month.abb),
+    #date = make_date(year, month, 1),
     HCP_TYPE = str_replace_all(HCP_TYPE, ' ', '_')
   ) %>%
   ungroup() %>%
