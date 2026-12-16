@@ -216,8 +216,8 @@ imd_2011_2021 <- rbind(imd, weighted_imd)
 
 conn <- RODBC::odbcConnect(
   'factsanddims',
-  uid = 'Health_Foundation',
-  pwd = '2933Werthers91334Orion'
+  uid = '',
+  pwd = ''
 )
 
 options(scipen=10)
@@ -240,6 +240,8 @@ ons_lsoa_estimates <- RODBC::sqlQuery(
       ,[Effective_Snapshot_Date]
   FROM [Demography].[ONS_Population_Estimates_For_LSOAs_By_Year_Of_Age1] 
   where [Effective_Snapshot_Date] > '2016-07-01' and [Effective_Snapshot_Date] < '2026-07-01'")
+
+write_csv(ons_lsoa_estimates, "data/ons_lsoa_estimates.csv")
 
 ## calculate weighted LSOA populations using Carr Hill formula values from 'Level or not?'
 adj_pop_df = ons_lsoa_estimates %>%
@@ -318,24 +320,40 @@ adj_pop_df_joined = total_pop %>%
 
 write_csv(adj_pop_df_joined, "data/adjusted_population.csv")
 
-# adj_pop_df <- ons_df %>%
+# adj_pop_df_old <- ons_lsoa_estimates %>%
+#   #filter(Effective_Snapshot_Date == "2019-07-01") %>%
 #   mutate(
+#     LSOA_CODE = Area_Code,
+#     SEX = Sex,
 #     SEX = case_when(
-#       SEX == "Males" ~ "MALE",
-#       SEX == "Females" ~ "FEMALE"
+#       SEX == "Male" ~ "MALE",
+#       SEX == "Female" ~ "FEMALE"
 #     ),
+#     YEAR = as.integer(format(Effective_Snapshot_Date, "%Y")),
+#       Age_cat = case_when(
+#         Age %in% c(0:4) ~ "0_4",
+#         Age %in% c(5:14) ~ "5_14",
+#         Age %in% c(15:44) ~ "15_44",
+#         Age %in% c(45:64) ~ "45_64",
+#         Age %in% c(65:74) ~ "65_74",
+#         Age %in% c(75:84) ~ "75_84",
+#         Age >85  ~ "85_PLUS"
+#       ),
 #     YEAR = as.numeric(YEAR)
 #   ) %>%
+#   group_by(SEX, Age_cat, YEAR, LSOA_CODE) %>%
+#   summarise(Total_POP = sum(Size, na.rm=T)) %>%
+#   mutate(LSOA_DATE = case_when(YEAR < 2021 ~ 2011, TRUE ~ 2021)) %>%
 #   pivot_wider(
-#     names_from = c(SEX, AGE),
+#     names_from = c(SEX, Age_cat),
 #     values_from = Total_POP
 #   ) %>%
 #   filter(!str_detect(LSOA_CODE, 'W')) %>%
 #   left_join(imd_2011_2021, by=c("LSOA_CODE"="LSOA_CODE", "LSOA_DATE"="LSOA_DATE")) %>%
 #   group_by(YEAR, LSOA_CODE) %>%
-#   mutate(TOTAL_POP = MALE_0_4 + 
-#            MALE_5_14 + 
-#            MALE_15_44 + 
+#   mutate(TOTAL_POP = MALE_0_4 +
+#            MALE_5_14 +
+#            MALE_15_44 +
 #            MALE_45_64 +
 #            MALE_65_74 +
 #            MALE_75_84 +
@@ -347,9 +365,9 @@ write_csv(adj_pop_df_joined, "data/adjusted_population.csv")
 #            FEMALE_65_74 +
 #            FEMALE_75_84 +
 #            FEMALE_85_PLUS,
-#          ADJUSTED_POP = (2.354*MALE_0_4 + 
-#                            1*MALE_5_14 + 
-#                            0.913*MALE_15_44 + 
+#          ADJUSTED_POP = (2.354*MALE_0_4 +
+#                            1*MALE_5_14 +
+#                            0.913*MALE_15_44 +
 #                            1.373*MALE_45_64 +
 #                            2.531*MALE_65_74 +
 #                            3.254*MALE_75_84 +
@@ -361,8 +379,10 @@ write_csv(adj_pop_df_joined, "data/adjusted_population.csv")
 #                            2.820*FEMALE_65_74 +
 #                            3.301*FEMALE_75_84 +
 #                            3.090*FEMALE_85_PLUS)* 1.054^IMD_HEALTH
-#          
+# 
 #   )
+# 
+# write_csv(adj_pop_df_old, "data/adjusted_population_old_code.csv")
 
 # normalise the adjusted population
 
@@ -371,7 +391,7 @@ adj_pop_df <- read_csv("data/adjusted_population.csv") %>%
 
 adj_pop_norm = adj_pop_df %>% 
   group_by(YEAR) %>%
-  summarise(TOTAL = sum(TOTAL_POP), ADJ=sum(ADJUSTED_POP)) %>%
+  summarise(TOTAL = sum(TOTAL_POP, na.rm=T), ADJ=sum(ADJUSTED_POP, na.rm=T)) %>%
   mutate(AF=TOTAL/ADJ) %>%
   select(YEAR,AF) %>%
   inner_join(adj_pop_df) %>%
@@ -412,8 +432,15 @@ lsoa_prac_pc = lsoa_attributions_df %>%
 
 # assign IMD at the practice level using the attributions dataset
 prac_imd = lsoa_prac_pc %>% 
-  inner_join(imd_2011_2021, by=c("LSOA_CODE", "LSOA_DATE")) %>% 
-  inner_join(adj_pop_norm, by=c("LSOA_CODE", "YEAR")) %>%
+  inner_join(imd_2011_2021, by=c("LSOA_CODE", "LSOA_DATE")) %>%
+  ## update this to make a 2026 join
+  mutate(join_year = if_else(YEAR == 2026, 2025, YEAR)) %>%
+  left_join(
+    adj_pop_norm,
+    by = c("join_year" = "YEAR", "LSOA_CODE" = "LSOA_CODE")
+  ) %>%
+  select(-join_year) %>%
+  #inner_join(adj_pop_norm, by=c("LSOA_CODE", "YEAR")) %>%
   group_by(YEAR,PRACTICE_CODE) %>%
   summarise(IMD_SCORE_PROP=sum(pc*TOTAL_POP*IMD_SCORE), TOTAL_POP=sum(pc*TOTAL_POP)) %>% #calculates number of people with each IMD score
   mutate(IMD_SCORE=IMD_SCORE_PROP/TOTAL_POP) %>% #takes the average IMD score of all the people
@@ -423,7 +450,7 @@ prac_imd = lsoa_prac_pc %>%
 prac_imd = prac_imd %>% 
   group_by(YEAR) %>%
   arrange(-IMD_SCORE) %>%
-  mutate(CUM_POP = cumsum(TOTAL_POP), PROP = CUM_POP/max(CUM_POP),
+  mutate(CUM_POP = cumsum(TOTAL_POP), PROP = CUM_POP/max(CUM_POP, na.rm=T),
          #IMD_DECILE=cut(PROP,10,labels=FALSE),
          IMD_QUINTILE = ntile(PROP,5)) %>%
   select(YEAR,PRACTICE_CODE,IMD_SCORE,IMD_QUINTILE)
@@ -465,10 +492,16 @@ attribute_gps_to_lsoa <- lsoa_prac_pc %>%
   ) %>%
   group_by(LSOA_CODE, YEAR) %>%
   summarise(gps_lsoa = sum(pc_fte_gps, na.rm=T)) %>%
-  left_join(adj_pop_norm, by=c("LSOA_CODE"="LSOA_CODE", "YEAR"="YEAR")) %>%
+  #left_join(adj_pop_norm, by=c("LSOA_CODE"="LSOA_CODE", "YEAR"="YEAR")) %>%
+  mutate(join_year = if_else(YEAR == 2026, 2025, YEAR)) %>%
+  left_join(
+    adj_pop_norm,
+    by = c("join_year" = "YEAR", "LSOA_CODE"="LSOA_CODE")
+  ) %>%
+  select(-join_year) %>%
   mutate(LSOA_DATE = case_when(YEAR %in% c(2017:2020) ~ 2011,
                                #changed year
-                               YEAR %in% c(2021:2025) ~ 2021)) %>%
+                               YEAR %in% c(2021:2026) ~ 2021)) %>%
   left_join(imd_2011_2021, by=c("LSOA_CODE"="LSOA_CODE", "LSOA_DATE"= "LSOA_DATE"))
 
 
@@ -479,7 +512,7 @@ workforce_imd <- attribute_gps_to_lsoa %>%
   mutate(gps_per_pop = 100000*total_gps/total_population) %>%
   na.omit()
 
-write.csv(workforce_imd, "workforce.csv")
+write.csv(workforce_imd, paste0("output/workforce_", format(Sys.Date(), "%Y%m%d"), ".csv"))
 
 ### QOF graphs
 
@@ -511,10 +544,17 @@ qof_datasets <-   lapply(
       colnames(keep) <- c("PRACTICE_CODE", "TOTAL_POINTS")
       keep$YEAR = as.numeric(year)
       
-    } else if(year %in% c(2021:2025)) {
-      
+    } else if(year %in% c(2021:2024)) {
+      #print(year)
       keep <- qof_scores[, c("Practice.code", "Achievement.score..635.max.")]
       keep$Achievement.score..635.max. <- as.numeric(keep$Achievement.score..635.max.)
+      colnames(keep) <- c("PRACTICE_CODE", "TOTAL_POINTS")
+      keep$YEAR = as.numeric(year)
+      
+    } else if(year %in% c(2025)) {
+      
+      keep <- qof_scores[, c("Practice.code", "Achievement.score..564.max.")]
+      keep$Achievement.score..564.max. <- as.numeric(keep$Achievement.score..564.max.)
       colnames(keep) <- c("PRACTICE_CODE", "TOTAL_POINTS")
       keep$YEAR = as.numeric(year)
       
@@ -531,56 +571,57 @@ qof_imd <- inner_join(qof_df, prac_imd, by=c("PRACTICE_CODE", "YEAR")) %>%
   mutate(
     percentage = case_when(
       YEAR %in% c(2017:2020) ~ round((POINTS/559)*100,2),
-      YEAR %in% c(2021:2025) ~ round((POINTS/635)*100,2)
+      YEAR %in% c(2021:2024) ~ round((POINTS/635)*100,2),
+      YEAR %in% c(2025) ~ round((POINTS/564)*100,2)
     )
   )
 
-write.csv(qof_imd, "qof.csv")
+write.csv(qof_imd, paste0("output/qof_", format(Sys.Date(), "%Y%m%d"), ".csv"))
 
 ## finance datasets
 
-temp_finance = list.files(path = "data/payments", pattern="\\.csv$", full.names = TRUE)
-
-finance_datasets <-   lapply(
-  temp_finance, function(x) {
-    print(x)
-    
-    year <- as.numeric(gsub(".*?([0-9]+).*", "\\1", x))
-    
-    finances <- read.csv(x)
-    
-    PRACTICE_CODE <- finances[, "Practice.Code"]
-    WEIGHTED_PATIENTS  <- finances[, grep("number.of.weighted.patients", tolower(names(finances)))]
-    PAYMENTS <- finances[, grep("Total.NHS.Payments.to.General.Practice.Minus.Deductions", names(finances))]
-    print(length(PAYMENTS))
-    
-    if(length(PAYMENTS) < 10) {
-      PAYMENTS <- finances[, "Total.NHS.Payments.to.General.Practice.Minus.Deductions"]
-    }
-    
-    YEAR <- 2000+year
-    print(YEAR)
-    
-    keep <- as.data.frame(cbind(PRACTICE_CODE, WEIGHTED_PATIENTS, PAYMENTS))
-    keep$YEAR <- YEAR
-    
-    return(keep)
-  }
-)
-
-finances_df <- as.data.frame(do.call(rbind, finance_datasets))
-
-finance_imd <- finances_df %>%
-  mutate(YEAR = as.numeric(YEAR),
-         WEIGHTED_PATIENTS = as.numeric(WEIGHTED_PATIENTS),
-         PAYMENTS = as.numeric(PAYMENTS)) %>%
-  left_join(prac_imd, by=c("YEAR", "PRACTICE_CODE")) %>%
-  mutate(IMD_QUINTILE = as.factor(IMD_QUINTILE)) %>%
-  group_by(IMD_QUINTILE, YEAR) %>%
-  summarise(TOTAL_PAYMENTS = sum(PAYMENTS, na.rm=T),
-            TOTAL_WEIGHTED = sum(WEIGHTED_PATIENTS, na.rm=T)) %>%
-  mutate(PAYMENT_PER_WEIGHTED_PATIENT = TOTAL_PAYMENTS/TOTAL_WEIGHTED) %>%
-  na.omit()
-
-write.csv(finance_imd, "finance.csv")
+# temp_finance = list.files(path = "data/payments", pattern="\\.csv$", full.names = TRUE)
+# 
+# finance_datasets <-   lapply(
+#   temp_finance, function(x) {
+#     print(x)
+#     
+#     year <- as.numeric(gsub(".*?([0-9]+).*", "\\1", x))
+#     
+#     finances <- read.csv(x)
+#     
+#     PRACTICE_CODE <- finances[, "Practice.Code"]
+#     WEIGHTED_PATIENTS  <- finances[, grep("number.of.weighted.patients", tolower(names(finances)))]
+#     PAYMENTS <- finances[, grep("Total.NHS.Payments.to.General.Practice.Minus.Deductions", names(finances))]
+#     print(length(PAYMENTS))
+#     
+#     if(length(PAYMENTS) < 10) {
+#       PAYMENTS <- finances[, "Total.NHS.Payments.to.General.Practice.Minus.Deductions"]
+#     }
+#     
+#     YEAR <- 2000+year
+#     print(YEAR)
+#     
+#     keep <- as.data.frame(cbind(PRACTICE_CODE, WEIGHTED_PATIENTS, PAYMENTS))
+#     keep$YEAR <- YEAR
+#     
+#     return(keep)
+#   }
+# )
+# 
+# finances_df <- as.data.frame(do.call(rbind, finance_datasets))
+# 
+# finance_imd <- finances_df %>%
+#   mutate(YEAR = as.numeric(YEAR),
+#          WEIGHTED_PATIENTS = as.numeric(WEIGHTED_PATIENTS),
+#          PAYMENTS = as.numeric(PAYMENTS)) %>%
+#   left_join(prac_imd, by=c("YEAR", "PRACTICE_CODE")) %>%
+#   mutate(IMD_QUINTILE = as.factor(IMD_QUINTILE)) %>%
+#   group_by(IMD_QUINTILE, YEAR) %>%
+#   summarise(TOTAL_PAYMENTS = sum(PAYMENTS, na.rm=T),
+#             TOTAL_WEIGHTED = sum(WEIGHTED_PATIENTS, na.rm=T)) %>%
+#   mutate(PAYMENT_PER_WEIGHTED_PATIENT = TOTAL_PAYMENTS/TOTAL_WEIGHTED) %>%
+#   na.omit()
+# 
+# write.csv(finance_imd, "finance.csv")
 
