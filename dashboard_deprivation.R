@@ -214,11 +214,8 @@ imd_2011_2021 <- rbind(imd, weighted_imd)
 # 
 # ons_df <- read_csv("ons_df.csv")
 
-conn <- RODBC::odbcConnect(
-  'factsanddims',
-  uid = '',
-  pwd = ''
-)
+#### get the connection information for F&D
+source(f_and_d_conn)
 
 options(scipen=10)
 
@@ -242,6 +239,8 @@ ons_lsoa_estimates <- RODBC::sqlQuery(
   where [Effective_Snapshot_Date] > '2016-07-01' and [Effective_Snapshot_Date] < '2026-07-01'")
 
 write_csv(ons_lsoa_estimates, "data/ons_lsoa_estimates.csv")
+
+ons_lsoa_estimates <- read_csv("data/ons_lsoa_estimates.csv")
 
 ## calculate weighted LSOA populations using Carr Hill formula values from 'Level or not?'
 adj_pop_df = ons_lsoa_estimates %>%
@@ -319,6 +318,7 @@ adj_pop_df_joined = total_pop %>%
   left_join(total_adj_pop1, by=c("Area_Code", "YEAR"))
 
 write_csv(adj_pop_df_joined, "data/adjusted_population.csv")
+
 
 # adj_pop_df_old <- ons_lsoa_estimates %>%
 #   #filter(Effective_Snapshot_Date == "2019-07-01") %>%
